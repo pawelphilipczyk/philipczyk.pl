@@ -4,83 +4,73 @@ import { createHtmlResponse } from "remix/response/html";
 import { assert } from "../../test-utils/assert.js";
 import Index from "./_index.js";
 
-describe("Homepage", () => {
-  test("should display homepage content", async () => {
-    const routes = route({
-      home: "/",
-    });
+async function renderHomepage() {
+  const routes = route({ home: "/" });
+  const router = createRouter();
+  router.map(routes, {
+    home() {
+      return createHtmlResponse(Index());
+    },
+  });
+  const response = await router.fetch(new Request("http://localhost/"));
+  const text = await response.text();
+  return new DOMParser().parseFromString(text, "text/html");
+}
 
-    const router = createRouter();
-
-    router.map(routes, {
-      home() {
-        return createHtmlResponse(Index());
-      },
-    });
-
-    const request = new Request("http://localhost/");
-    const response = await router.fetch(request);
-    const htmlContent = await response.text();
+describe("Homepage (company business card)", () => {
+  test("shows the owner's name as the main heading", async () => {
+    const doc = await renderHomepage();
 
     assert({
-      given: "a user visits philipczyk.pl",
-      should: "display a homepage with placeholder content",
-      actual: htmlContent.includes("<main>") && htmlContent.includes("Welcome to philipczyk.pl"),
+      given: "a visitor opens philipczyk.pl",
+      should: "see the owner's full name in the main heading",
+      actual: doc.querySelector("h1")?.textContent?.replace(/\s+/g, " ").trim(),
+      expected: "Paweł Philipczyk",
+    });
+  });
+
+  test("shows company registration numbers in the footer", async () => {
+    const doc = await renderHomepage();
+    const footer = doc.querySelector("footer")?.textContent ?? "";
+
+    assert({
+      given: "a visitor (or a DUNS verifier) looks for company details",
+      should: "find the NIP and REGON numbers in the footer",
+      actual: footer.includes("NIP 6312429727") && footer.includes("REGON 240963818"),
       expected: true,
     });
   });
 
-  test("should have Home link that navigates to homepage", async () => {
-    const routes = route({
-      home: "/",
-    });
+  test("offers a way to get in touch", async () => {
+    const doc = await renderHomepage();
 
-    const router = createRouter();
-
-    router.map(routes, {
-      home() {
-        return createHtmlResponse(Index());
-      },
-    });
-
-    const request = new Request("http://localhost/");
-    const response = await router.fetch(request);
-    const htmlContent = await response.text();
-
-    const homeLinkPattern = /<a[^>]*href=["']\/["'][^>]*>Home<\/a>/;
-    
     assert({
-      given: "a user clicks the Home link",
-      should: "navigate to the homepage",
-      actual: homeLinkPattern.test(htmlContent),
+      given: "a visitor wants to contact the company",
+      should: "find an e-mail link",
+      actual: Boolean(doc.querySelector('a[href^="mailto:"]')),
       expected: true,
     });
   });
 
-  test("should have Github link that navigates to GitHub repository", async () => {
-    const routes = route({
-      home: "/",
-    });
+  test("links to the GitHub profile", async () => {
+    const doc = await renderHomepage();
 
-    const router = createRouter();
-
-    router.map(routes, {
-      home() {
-        return createHtmlResponse(Index());
-      },
-    });
-
-    const request = new Request("http://localhost/");
-    const response = await router.fetch(request);
-    const htmlContent = await response.text();
-
-    const githubLinkPattern = /<a[^>]*href=["']https:\/\/github\.com\/pawelphilipczyk["'][^>]*>Github<\/a>/;
-    
     assert({
-      given: "a user clicks the Github link",
-      should: "navigate to the GitHub repository",
-      actual: githubLinkPattern.test(htmlContent),
+      given: "a visitor wants to see the owner's work",
+      should: "find a link to the GitHub profile",
+      actual: Boolean(doc.querySelector('a[href="https://github.com/pawelphilipczyk"]')),
       expected: true,
+    });
+  });
+
+  test("is in Polish by default", async () => {
+    const doc = await renderHomepage();
+
+    assert({
+      given: "the page is served without JavaScript",
+      should: "declare Polish as the page language",
+      actual: doc.documentElement.lang,
+      expected: "pl",
     });
   });
 });
