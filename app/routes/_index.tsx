@@ -117,9 +117,7 @@ export default function Index() {
         pointer-events: none;
         opacity: 0;
         transition: opacity 1.6s ease;
-        /* Siatka wyłania się po prawej i gaśnie ku krawędziom, lewa strona zostaje czysta */
-        -webkit-mask-image: radial-gradient(ellipse 70% 75% at 78% 32%, rgb(0 0 0 / 1) 0%, rgb(0 0 0 / 0.5) 45%, transparent 100%);
-        mask-image: radial-gradient(ellipse 70% 75% at 78% 32%, rgb(0 0 0 / 1) 0%, rgb(0 0 0 / 0.5) 45%, transparent 100%);
+        /* Wygaszanie ku krawędziom rysuje skrypt, żeby nie objęło klawiszy PL/EN */
       }
       .tlo.gotowe { opacity: 1; }
 
@@ -159,6 +157,31 @@ export default function Index() {
         background: var(--atrament);
       }
       .jezyk button[aria-pressed="false"]:hover { color: var(--tusz); border-color: var(--linia); }
+      .jezyk .klawisz { display: block; }
+
+      /* Klawisze na siatce: skrypt rysuje klocki na tle i nakłada przyciski
+         dokładnie na ich wierzch (transform), przyciski zostają prawdziwymi przyciskami */
+      .jezyk.na-siatce { position: relative; }
+      .jezyk.na-siatce button {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        transform-origin: 0 0;
+        display: grid;
+        place-items: center;
+        font-size: 13px;
+        line-height: 1;
+        color: var(--szary);
+      }
+      .jezyk.na-siatce button[aria-pressed="true"] { background: transparent; color: var(--papier); }
+      .jezyk.na-siatce button[aria-pressed="false"]:hover { color: var(--atrament); border-color: transparent; }
+      .jezyk.na-siatce .klawisz { will-change: transform; }
 
       /* Nazwisko */
       .nazwisko {
@@ -239,8 +262,8 @@ export default function Index() {
     <div class="strona">
 
       <nav class="jezyk" aria-label="Język / Language">
-        <button type="button" data-set-lang="pl" aria-pressed="true">PL</button>
-        <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
+        <button type="button" data-set-lang="pl" aria-pressed="true"><span class="klawisz">PL</span></button>
+        <button type="button" data-set-lang="en" aria-pressed="false"><span class="klawisz">EN</span></button>
       </nav>
 
       <header>
@@ -373,6 +396,24 @@ export default function Index() {
         var focus = { x: 0, y: 0, k: 0 };
         var visible = true, raf = 0, born = performance.now();
 
+        // Klawisze PL/EN jako klocki na siatce
+        var KEY_UP = 12, KEY_HOVER = 4, KEY_DOWN = 1, KEY_ON = 6;   // wysokości klocka
+        var KEY_S = 30;                // bok przycisku w CSS przed transformacją
+        var nav = document.querySelector(".jezyk");
+        var navLeft = 0, navTop = 0, keyCells = 1;
+        var keys = nav ? Array.prototype.map.call(nav.querySelectorAll("button"), function (el) {
+          return { el: el, label: el.querySelector(".klawisz"), hover: false, down: false, h: KEY_UP, X: 0, Y: 0 };
+        }) : [];
+        keys.forEach(function (k) {
+          function set(prop, v) { return function () { k[prop] = v; if (!v && prop === "hover") k.down = false; play(); if (reduce.matches) draw(0); }; }
+          k.el.addEventListener("pointerenter", set("hover", true));
+          k.el.addEventListener("pointerleave", set("hover", false));
+          k.el.addEventListener("focus", set("hover", true));
+          k.el.addEventListener("blur", set("hover", false));
+          k.el.addEventListener("pointerdown", set("down", true));
+          k.el.addEventListener("pointerup", set("down", false));
+        });
+
         function resize() {
           var r = canvas.getBoundingClientRect();
           var dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -395,6 +436,25 @@ export default function Index() {
           var gy = (sy / (TH / 2) - sx / (TW / 2)) / 2;
           var ax = Math.round(gx - COLS / 2), ay = Math.round(gy - ROWS / 2);
           blocks.forEach(function (b) { b.x = ax + b.col; b.y = ay + b.row; });
+
+          // Klawisze: wspólny wierzchołek PL i EN w punkcie siatki najbliżej środka przełącznika
+          if (keys.length === 2) {
+            if (!nav.classList.contains("na-siatce")) {
+              var nb = nav.getBoundingClientRect();
+              nav.style.width = nb.width + "px";
+              nav.style.height = nb.height + "px";
+              nav.classList.add("na-siatce");
+            }
+            var nr = nav.getBoundingClientRect();
+            navLeft = nr.left + window.scrollX - r.left;
+            navTop = nr.top + window.scrollY - pageTop;
+            keyCells = wide ? 1 : 2;
+            var kx = navLeft + nr.width / 2 - W * 0.5, ky = navTop + nr.height / 2 - H * 0.3;
+            var vx = Math.round((kx / (TW / 2) + ky / (TH / 2)) / 2);
+            var vy = Math.round((ky / (TH / 2) - kx / (TW / 2)) / 2);
+            keys[0].X = vx - keyCells; keys[0].Y = vy;
+            keys[1].X = vx; keys[1].Y = vy - keyCells;
+          }
           // Malowanie od tyłu do przodu
           blocks.sort(function (a, b) { return (a.x + a.y) - (b.x + b.y) || a.x - b.x; });
           draw(performance.now());
@@ -500,6 +560,54 @@ export default function Index() {
             ctx.closePath(); ctx.fillStyle = "rgb(241, 243, 252)"; ctx.fill(); ctx.stroke();
           }
           ctx.globalAlpha = 1;
+
+          // Siatka i litery wygasają ku krawędziom, lewa strona zostaje czysta
+          ctx.save();
+          ctx.globalCompositeOperation = "destination-in";
+          ctx.translate(W * 0.78, H * 0.32);
+          ctx.scale(W * 0.7, H * 0.75);
+          var fade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+          fade.addColorStop(0, "rgba(0, 0, 0, 1)");
+          fade.addColorStop(0.45, "rgba(0, 0, 0, 0.5)");
+          fade.addColorStop(1, "rgba(0, 0, 0, 0)");
+          ctx.fillStyle = fade;
+          ctx.fillRect(-3, -3, 6, 6);
+          ctx.restore();
+
+          // Klawisze PL/EN: klocek na siatce, wciska się pod kursorem, aktywny jest ciemny
+          for (var q = 0; q < keys.length; q++) {
+            var key = keys[q];
+            var on = key.el.getAttribute("aria-pressed") === "true";
+            var target = key.down ? KEY_DOWN : key.hover ? KEY_HOVER : on ? KEY_ON : KEY_UP;
+            key.h += (target - key.h) * (reduce.matches ? 1 : 0.25);
+
+            var KX0 = key.X, KX1 = key.X + keyCells, KY0 = key.Y, KY1 = key.Y + keyCells;
+            var k00 = wave(KX0, KY0, t), k10 = wave(KX1, KY0, t), k11 = wave(KX1, KY1, t), k01 = wave(KX0, KY1, t);
+            var kh = key.h;
+            ctx.lineWidth = 0.75;
+            ctx.strokeStyle = on ? "rgb(27, 33, 48)" : "rgba(27, 33, 48, 0.35)";
+            ctx.beginPath();
+            ctx.moveTo(sx(KX0, KY1), sy(KX0, KY1, k01 + kh)); ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11 + kh));
+            ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11)); ctx.lineTo(sx(KX0, KY1), sy(KX0, KY1, k01));
+            ctx.closePath(); ctx.fillStyle = on ? "rgb(48, 55, 74)" : "rgb(228, 231, 247)"; ctx.fill(); ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(sx(KX1, KY0), sy(KX1, KY0, k10 + kh)); ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11 + kh));
+            ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11)); ctx.lineTo(sx(KX1, KY0), sy(KX1, KY0, k10));
+            ctx.closePath(); ctx.fillStyle = on ? "rgb(38, 45, 62)" : "rgb(218, 222, 242)"; ctx.fill(); ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(sx(KX0, KY0), sy(KX0, KY0, k00 + kh)); ctx.lineTo(sx(KX1, KY0), sy(KX1, KY0, k10 + kh));
+            ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11 + kh)); ctx.lineTo(sx(KX0, KY1), sy(KX0, KY1, k01 + kh));
+            ctx.closePath(); ctx.fillStyle = on ? "rgb(27, 33, 48)" : "rgb(244, 245, 253)"; ctx.fill(); ctx.stroke();
+
+            // Przycisk leży na wierzchu klocka w pozycji wyjściowej (stały obszar kliknięcia),
+            // a napis zjeżdża razem z wciskanym wierzchem
+            var P00x = sx(KX0, KY0), P00y = sy(KX0, KY0, k00 + KEY_UP);
+            var A = (sx(KX1, KY0) - P00x) / KEY_S, B = (sy(KX1, KY0, k10 + KEY_UP) - P00y) / KEY_S;
+            var C = (sx(KX0, KY1) - P00x) / KEY_S, D = (sy(KX0, KY1, k01 + KEY_UP) - P00y) / KEY_S;
+            key.el.style.transform = "matrix(" + [A, B, C, D, P00x - navLeft, P00y - navTop].map(function (v) { return v.toFixed(3); }).join(",") + ")";
+            var dz = KEY_UP - kh, det = A * D - B * C;
+            if (key.label && det) key.label.style.transform = "translate(" + (-C * dz / det).toFixed(2) + "px," + (A * dz / det).toFixed(2) + "px)";
+          }
         }
 
         function frame(ms) {

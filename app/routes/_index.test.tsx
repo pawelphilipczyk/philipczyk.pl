@@ -75,6 +75,24 @@ describe("Homepage (company business card)", () => {
     });
   });
 
+  test("language switch stays a pair of real buttons with readable names", async () => {
+    const doc = await renderHomepage();
+    const labels = Array.from(doc.querySelectorAll(".jezyk button")).map((b) => ({
+      name: b.textContent?.trim(),
+      label: b.querySelector("span.klawisz")?.textContent,
+    }));
+
+    assert({
+      given: "the PL/EN switch is drawn as isometric keys on the background grid",
+      should: "keep PL and EN as buttons whose labels sit in a key span",
+      actual: JSON.stringify(labels),
+      expected: JSON.stringify([
+        { name: "PL", label: "PL" },
+        { name: "EN", label: "EN" },
+      ]),
+    });
+  });
+
   test("is in Polish by default", async () => {
     const doc = await renderHomepage();
 
