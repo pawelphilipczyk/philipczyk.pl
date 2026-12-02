@@ -315,8 +315,9 @@ export default function Index() {
 
     <script>
       // Izometryczne tło: rzadka siatka cienkich linii, jak rysunek techniczny.
-      // Na siatce leżą inicjały P P ułożone z kwadratów: po wejściu na stronę
-      // kwadraty kolejno wyrastają z podłogi, a potem lekko oddychają.
+      // Na siatce leżą inicjały P P ułożone z kwadratów. Każda litera osobno,
+      // w pętli, wyrasta z podłogi klocek po klocku, chwilę stoi i opada;
+      // każda faza za każdym razem trwa trochę inaczej.
       // Kursor (lub palec) delikatnie unosi siatkę i klocki, a przy przewijaniu
       // tło przesuwa się wolniej niż treść.
       (function () {
@@ -339,9 +340,27 @@ export default function Index() {
         var TW = 40, TH = 20;          // oczko siatki w rzucie izometrycznym (2:1)
         var SUB = 3;                   // próbek na oczko, żeby linie gięły się płynnie
         var AMP = 4, BUMP = 12;        // wysokość fali i uniesienia pod kursorem
-        var BLOCK = 10;                // wysokość klocka liter
+        var BLOCK = 8;                 // wysokość klocka liter
         var SPEED = 0.35;              // tempo fali
-        var START = 0.5, STEP = 0.07, RISE = 0.7;   // budowanie liter: opóźnienie, odstęp, czas
+        var MAX_ORDER = 4 + 6 * 0.35;  // ostatni klocek litery w kolejności budowania
+
+        function between(a, b) { return a + Math.random() * (b - a); }
+        // Jeden cykl litery: wyrastanie, postój, opadanie, przerwa (w sekundach)
+        function cycle(start) {
+          var c = {
+            start: start,
+            step: between(0.08, 0.16),
+            rise: between(1.4, 2.6),
+            hold: between(3, 8),
+            fall: between(1.4, 2.6),
+            rest: between(2, 6),
+            lift: between(0.65, 1)
+          };
+          c.fallAt = MAX_ORDER * c.step + c.rise + c.hold;
+          c.end = c.fallAt + MAX_ORDER * c.step + c.fall + c.rest;
+          return c;
+        }
+        var cycles = [cycle(0.6), cycle(between(2, 5))];
 
         var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
         var W = 0, H = 0, n = 0;
@@ -361,7 +380,7 @@ export default function Index() {
           // Na wąskim ekranie mniejsze oczka, litery obok imienia
           var wide = W >= 760;
           TW = wide ? 40 : 20; TH = TW / 2;
-          BLOCK = wide ? 10 : 6;
+          BLOCK = wide ? 8 : 5;
           n = Math.ceil(Math.max(W / TW, H / TH)) + 2;
 
           var sx = (wide ? 0.77 : 0.66) * W - W * 0.5;
@@ -373,7 +392,10 @@ export default function Index() {
           blocks = [];
           GLYPHS.forEach(function (row, rI) {
             row.split("").forEach(function (ch, cI) {
-              if (ch === "#") blocks.push({ x: ax + cI, y: ay + rI, delay: START + (cI + rI * 0.35) * STEP });
+              if (ch === "#") {
+                var letter = cI < 6 ? 0 : 1;
+                blocks.push({ x: ax + cI, y: ay + rI, letter: letter, order: (cI - letter * 7) + rI * 0.35 });
+              }
             });
           });
           // Malowanie od tyłu do przodu
@@ -436,33 +458,42 @@ export default function Index() {
           }
           ctx.stroke();
 
-          // Klocki liter: wyrastają po kolei, potem oddychają z falą
-          ctx.lineWidth = 0.9;
-          ctx.strokeStyle = "rgba(27, 33, 48, 0.32)";
+          // Nowy cykl dla litery, która skończyła poprzedni
+          for (var L = 0; L < cycles.length; L++) {
+            if (age !== Infinity && age - cycles[L].start > cycles[L].end) cycles[L] = cycle(age);
+          }
+
+          // Klocki liter: wyrastają po kolei, stoją, opadają w tej samej kolejności
+          ctx.lineWidth = 0.75;
+          ctx.strokeStyle = "rgba(27, 33, 48, 0.16)";
           for (var b = 0; b < blocks.length; b++) {
             var k = blocks[b];
-            var grow = ease((age - k.delay) / RISE);
-            if (grow <= 0) continue;
+            var grow = 1;
+            if (age !== Infinity) {
+              var c = cycles[k.letter], tc = age - c.start, d = k.order * c.step;
+              grow = Math.min(ease((tc - d) / c.rise), 1 - ease((tc - c.fallAt - d) / c.fall)) * c.lift;
+            }
+            if (grow <= 0.01) continue;
             var g = wave(k.x + 0.5, k.y + 0.5, t);
             var z0 = g, z1 = g + BLOCK * grow + 1.5 * Math.sin(t * 2 + k.x * 0.6 + k.y * 0.4) * grow;
             var X0 = k.x, X1 = k.x + 1, Y0 = k.y, Y1 = k.y + 1;
 
-            ctx.globalAlpha = grow;
+            ctx.globalAlpha = Math.min(1, grow * 1.4);
             // lewy bok (od strony +y)
             ctx.beginPath();
             ctx.moveTo(sx(X0, Y1), sy(X0, Y1, z1)); ctx.lineTo(sx(X1, Y1), sy(X1, Y1, z1));
             ctx.lineTo(sx(X1, Y1), sy(X1, Y1, z0)); ctx.lineTo(sx(X0, Y1), sy(X0, Y1, z0));
-            ctx.closePath(); ctx.fillStyle = "rgb(229, 232, 246)"; ctx.fill(); ctx.stroke();
+            ctx.closePath(); ctx.fillStyle = "rgb(233, 236, 249)"; ctx.fill(); ctx.stroke();
             // prawy bok (od strony +x)
             ctx.beginPath();
             ctx.moveTo(sx(X1, Y0), sy(X1, Y0, z1)); ctx.lineTo(sx(X1, Y1), sy(X1, Y1, z1));
             ctx.lineTo(sx(X1, Y1), sy(X1, Y1, z0)); ctx.lineTo(sx(X1, Y0), sy(X1, Y0, z0));
-            ctx.closePath(); ctx.fillStyle = "rgb(219, 223, 242)"; ctx.fill(); ctx.stroke();
+            ctx.closePath(); ctx.fillStyle = "rgb(228, 231, 247)"; ctx.fill(); ctx.stroke();
             // wierzch
             ctx.beginPath();
             ctx.moveTo(sx(X0, Y0), sy(X0, Y0, z1)); ctx.lineTo(sx(X1, Y0), sy(X1, Y0, z1));
             ctx.lineTo(sx(X1, Y1), sy(X1, Y1, z1)); ctx.lineTo(sx(X0, Y1), sy(X0, Y1, z1));
-            ctx.closePath(); ctx.fillStyle = "rgb(244, 245, 253)"; ctx.fill(); ctx.stroke();
+            ctx.closePath(); ctx.fillStyle = "rgb(241, 243, 252)"; ctx.fill(); ctx.stroke();
           }
           ctx.globalAlpha = 1;
         }
