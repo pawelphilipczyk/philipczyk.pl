@@ -6,4 +6,4 @@ The colors should be contrasting with tones of almost black for text, buttons an
 
 The fonts should be simple and elegant to match the overall minimalistic feeling. 
 
-There is no logo anywhere in the app, I don't have one. 
+There is no logo anywhere in the app, I don't have one. The only exception is the initials P P, which may appear as a subtle monogram formed by the animated background, never as a standalone logo mark. 

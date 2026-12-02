@@ -102,7 +102,7 @@ export default function Index() {
         border-radius: 2px;
       }
 
-      /* Izometryczne tło w nagłówku: cienka siatka, która powoli faluje */
+      /* Izometryczne tło w nagłówku: cienka siatka, która faluje i tłoczy inicjały P P */
       .tlo {
         position: absolute;
         top: 0;
@@ -315,20 +315,43 @@ export default function Index() {
 
     <script>
       // Izometryczne tło: rzadka siatka cienkich linii, jak rysunek techniczny.
-      // Płaszczyzna powoli faluje i dryfuje po skosie, kursor (lub palec)
-      // delikatnie ją unosi, a przy przewijaniu tło przesuwa się wolniej niż treść.
+      // Płaszczyzna powoli faluje i dryfuje po skosie, a w jednym miejscu linie
+      // wybrzuszają się w inicjały P P, jak tłoczenie pod arkuszem papieru.
+      // Kursor (lub palec) delikatnie unosi siatkę, a przy przewijaniu tło
+      // przesuwa się wolniej niż treść.
       (function () {
         var canvas = document.querySelector(".tlo");
         var ctx = canvas && canvas.getContext && canvas.getContext("2d");
         if (!ctx) return;
 
-        var TW = 96, TH = 48;          // oczko siatki w rzucie izometrycznym (2:1)
-        var AMP = 10, BUMP = 18;       // wysokość fali i uniesienia pod kursorem
+        var TW = 56, TH = 28;          // oczko siatki w rzucie izometrycznym (2:1)
+        var SUB = 5;                   // próbek na oczko, żeby linie gięły się płynnie
+        var AMP = 7, BUMP = 16;        // wysokość fali i uniesienia pod kursorem
+        var LIFT = 22;                 // wysokość tłoczenia liter (mniejsza na wąskim ekranie)
+        var HATCH = 0.25;              // odstęp kreskowania liter, w oczkach siatki
         var DRIFT = 0.08;              // oczka na sekundę
         var SPEED = 0.35;              // tempo fali
 
+        // Litery P P we własnym układzie (u w prawo, v w górę), w oczkach siatki
+        var LH = 8, LW = 8.6, R0 = 0.42, R1 = 0.95;
+        function literaP(ox) {
+          var s = [[ox, 0, ox, LH], [ox, LH, ox + 1.6, LH], [ox + 1.6, 4.5, ox, 4.5]];
+          var cx = ox + 1.6, cy = 6.25, r = 1.75, prev = [cx, cy + r];
+          for (var i = 1; i <= 10; i++) {
+            var a = Math.PI / 2 - Math.PI * i / 10;
+            var p = [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+            s.push([prev[0], prev[1], p[0], p[1]]);
+            prev = p;
+          }
+          return s;
+        }
+        var SEGMENTS = literaP(0).concat(literaP(5.25));
+
         var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
         var W = 0, H = 0, n = 0;
+        var U = 30, V = 20;            // piksele na jednostkę litery: poziomo i (spłaszczone) pionowo
+        var origin = { x: 0, y: 0 };   // lewy dolny róg liter w pikselach względem środka siatki
+        var box = { x0: 0, x1: 0, y0: 0, y1: 0 };   // obrys liter we współrzędnych siatki
         var pointer = null;
         var focus = { x: 0, y: 0, k: 0 };
         var visible = true, raf = 0;
@@ -341,14 +364,52 @@ export default function Index() {
           canvas.height = Math.round(H * dpr);
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           n = Math.ceil(Math.max(W / TW, H / TH)) + 2;
+
+          // Środek liter: po prawej obok nazwiska, na wąskim ekranie niżej
+          var wide = W >= 760;
+          U = wide ? 30 : 15;
+          V = wide ? 20 : 10;
+          LIFT = wide ? 22 : 10;
+          HATCH = wide ? 0.25 : 0.13;
+          var sx = (wide ? 0.77 : 0.8) * W - W * 0.5;
+          var sy = (wide ? 0.42 : 0.17) * H - H * 0.3;
+          origin.x = sx - LW / 2 * U;
+          origin.y = sy + LH / 2 * V;
+          var xs = [], ys = [];
+          [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(function (c) {
+            var px = origin.x + (c[0] * (LW + 2) - 1) * U, py = origin.y - (c[1] * (LH + 2) - 1) * V;
+            xs.push((px / (TW / 2) + py / (TH / 2)) / 2);
+            ys.push((py / (TH / 2) - px / (TW / 2)) / 2);
+          });
+          box = { x0: Math.min.apply(0, xs), x1: Math.max.apply(0, xs), y0: Math.min.apply(0, ys), y1: Math.max.apply(0, ys) };
           draw(performance.now());
         }
 
-        function height(X, Y, t) {
-          var h = AMP * Math.sin(X * 0.32 + t) * Math.cos(Y * 0.27 - t * 0.8);
+        function segDist(u, v, s) {
+          var dx = s[2] - s[0], dy = s[3] - s[1];
+          var k = ((u - s[0]) * dx + (v - s[1]) * dy) / (dx * dx + dy * dy);
+          k = k < 0 ? 0 : k > 1 ? 1 : k;
+          var ex = u - s[0] - k * dx, ey = v - s[1] - k * dy;
+          return Math.sqrt(ex * ex + ey * ey);
+        }
+
+        // 0..1: jak mocno punkt siatki (w układzie ekranu) leży na literze
+        function relief(x, y) {
+          var u = ((x - y) * TW / 2 - origin.x) / U;
+          var v = (origin.y - (x + y) * TH / 2) / V;
+          if (u < -R1 || u > LW + R1 || v < -R1 || v > LH + R1) return 0;
+          var d = Infinity;
+          for (var i = 0; i < SEGMENTS.length; i++) d = Math.min(d, segDist(u, v, SEGMENTS[i]));
+          if (d >= R1) return 0;
+          var k = d <= R0 ? 1 : 1 - (d - R0) / (R1 - R0);
+          return k * k * (3 - 2 * k);
+        }
+
+        function wave(X, Y, t) {
+          var h = AMP * Math.sin(X * 0.3 + t) * Math.cos(Y * 0.25 - t * 0.8);
           if (focus.k > 0.002) {
             var dx = X - focus.x, dy = Y - focus.y;
-            h += BUMP * focus.k * Math.exp(-(dx * dx + dy * dy) / 4);
+            h += BUMP * focus.k * Math.exp(-(dx * dx + dy * dy) / 6);
           }
           return h;
         }
@@ -358,10 +419,11 @@ export default function Index() {
           var u = reduce.matches ? 0 : ms / 1000 * DRIFT;
           var base = Math.floor(u), fx = u - base;
           var cx = W * 0.5;
-          var cy = H * 0.3 + window.scrollY * 0.35;
+          var shift = window.scrollY * 0.35;
+          var cy = H * 0.3 + shift;
           var hw = TW / 2, hh = TH / 2;
 
-          // Kursor -> współrzędne siatki, wygładzone
+          // Kursor -> współrzędne siatki (świata), wygładzone
           if (pointer) {
             var mx = (pointer.x - cx) / hw;
             var my = (pointer.y - canvas.getBoundingClientRect().top - cy) / hh;
@@ -372,25 +434,49 @@ export default function Index() {
           }
           focus.k += ((pointer ? 1 : 0) - focus.k) * 0.04;
 
-          function px(x, y) { return cx + (x - fx - y) * hw; }
-          function py(x, y) { return cy + (x - fx + y) * hh - height(x + base, y, t); }
+          // x, y: współrzędne siatki przesuwającej się z dryfem; litery stoją w miejscu
+          function point(x, y, first) {
+            var lx = x - fx;
+            var sx = cx + (lx - y) * hw;
+            var sy = cy + (lx + y) * hh - wave(x + base, y, t) - LIFT * relief(lx, y);
+            if (first) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+          }
 
           ctx.clearRect(0, 0, W, H);
           ctx.lineWidth = 0.75;
           ctx.lineCap = "round";
           ctx.lineJoin = "round";
-          ctx.strokeStyle = "rgba(27, 33, 48, 0.13)";
+          ctx.strokeStyle = "rgba(27, 33, 48, 0.12)";
           ctx.beginPath();
+          var steps = (2 * n + 1) * SUB;
           for (var a = -n; a <= n + 1; a++) {
-            // linia wzdłuż osi x (stałe y = a) i wzdłuż osi y (stałe x = a)
-            for (var b = -n; b <= n + 1; b++) {
-              if (b === -n) ctx.moveTo(px(b, a), py(b, a)); else ctx.lineTo(px(b, a), py(b, a));
-            }
-            for (var c = -n; c <= n; c++) {
-              if (c === -n) ctx.moveTo(px(a, c), py(a, c)); else ctx.lineTo(px(a, c), py(a, c));
-            }
+            for (var i = 0; i <= steps; i++) point(-n + i / SUB, a, i === 0);
+            for (var j = 0; j <= steps; j++) point(a, -n + j / SUB, j === 0);
           }
           ctx.stroke();
+
+          // Gęste kreskowanie tylko na literach: linie stoją razem z literami,
+          // a ich krycie rośnie z wysokością tłoczenia, więc P P czyta się jak rytownictwo
+          var LEVELS = 4, paths = [];
+          for (var q = 0; q < LEVELS; q++) paths.push(new Path2D());
+          for (var y = box.y0; y <= box.y1; y += HATCH) {
+            var prev = null;
+            for (var x = box.x0; x <= box.x1; x += 1 / SUB / 2) {
+              var r = relief(x, y);
+              var X = x + fx;
+              var p = [cx + (x - y) * hw, cy + (x + y) * hh - wave(X + base, y, t) - LIFT * r, r];
+              if (prev && (r > 0.04 || prev[2] > 0.04)) {
+                var level = Math.min(LEVELS - 1, Math.floor(Math.max(r, prev[2]) * LEVELS));
+                paths[level].moveTo(prev[0], prev[1]);
+                paths[level].lineTo(p[0], p[1]);
+              }
+              prev = p;
+            }
+          }
+          for (var l = 0; l < LEVELS; l++) {
+            ctx.strokeStyle = "rgba(27, 33, 48, " + (0.05 + 0.13 * (l + 1) / LEVELS).toFixed(3) + ")";
+            ctx.stroke(paths[l]);
+          }
         }
 
         function frame(ms) {
