@@ -371,6 +371,7 @@ export default function Index() {
         var SUB = 3;                   // próbek na oczko, żeby linie gięły się płynnie
         var AMP = 4, BUMP = 12;        // wysokość fali i uniesienia pod kursorem
         var BLOCK = 10;                // wysokość klocka liter
+        var LS = 1;                    // klocki liter na oczko siatki w każdym kierunku (2 = półkwadraty)
         var SPEED = 0.35;              // tempo fali
 
         // Klocki tworzone raz; przy zmianie rozmiaru zmienia się tylko ich położenie,
@@ -427,15 +428,18 @@ export default function Index() {
 
           // Na wąskim ekranie mniejsze oczka, litery obok imienia
           var wide = W >= 760;
-          TW = wide ? 52 : 26; TH = TW / 2;
+          // Oczko siatki zawsze ma rozmiar klawisza PL/EN; na wąskim ekranie
+          // litery układają się z półkwadratów, żeby się zmieściły
+          TW = 52; TH = TW / 2;
+          LS = wide ? 1 : 2;
           BLOCK = wide ? 10 : 6.5;
 
           var sx = (wide ? 0.73 : 0.62) * W - W * 0.5;
           var sy = (wide ? 0.4 : 0.15) * H - H * 0.3;
           var gx = (sx / (TW / 2) + sy / (TH / 2)) / 2;
           var gy = (sy / (TH / 2) - sx / (TW / 2)) / 2;
-          var ax = Math.round(gx - COLS / 2), ay = Math.round(gy - ROWS / 2);
-          blocks.forEach(function (b) { b.x = ax + b.col; b.y = ay + b.row; });
+          var ax = Math.round(gx - COLS / LS / 2), ay = Math.round(gy - ROWS / LS / 2);
+          blocks.forEach(function (b) { b.x = ax + b.col / LS; b.y = ay + b.row / LS; });
 
           // Klawisze: wspólny wierzchołek PL i EN w punkcie siatki najbliżej środka przełącznika
           if (keys.length === 2) {
@@ -448,7 +452,7 @@ export default function Index() {
             var nr = nav.getBoundingClientRect();
             navLeft = nr.left + window.scrollX - r.left;
             navTop = nr.top + window.scrollY - pageTop;
-            keyCells = wide ? 1 : 2;
+            keyCells = 1;
             var kx = navLeft + nr.width / 2 - W * 0.5, ky = navTop + nr.height / 2 - H * 0.3;
             var vx = Math.round((kx / (TW / 2) + ky / (TH / 2)) / 2);
             var vy = Math.round((ky / (TH / 2) - kx / (TW / 2)) / 2);
@@ -538,7 +542,7 @@ export default function Index() {
             }
             if (grow <= 0.01) continue;
 
-            var X0 = k.x, X1 = k.x + 1, Y0 = k.y, Y1 = k.y + 1;
+            var X0 = k.x, X1 = k.x + 1 / LS, Y0 = k.y, Y1 = k.y + 1 / LS;
             var g00 = wave(X0, Y0, t), g10 = wave(X1, Y0, t), g11 = wave(X1, Y1, t), g01 = wave(X0, Y1, t);
             var h = grow * (BLOCK + 1.5 * Math.sin(t * 2 + k.x * 0.6 + k.y * 0.4));
 
