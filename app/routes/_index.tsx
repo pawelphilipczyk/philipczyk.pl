@@ -317,7 +317,8 @@ export default function Index() {
       // Izometryczne tło: rzadka siatka cienkich linii, jak rysunek techniczny.
       // Na siatce leżą inicjały P P ułożone z kwadratów. Każda litera osobno,
       // w pętli, wyrasta z podłogi klocek po klocku, chwilę stoi i opada;
-      // każda faza za każdym razem trwa trochę inaczej.
+      // każda faza za każdym razem trwa trochę inaczej, a każdy klocek
+      // ma w danym cyklu własne tempo, opóźnienie i wysokość.
       // Kursor (lub palec) delikatnie unosi siatkę i klocki, a przy przewijaniu
       // tło przesuwa się wolniej niż treść.
       (function () {
@@ -346,8 +347,12 @@ export default function Index() {
 
         function between(a, b) { return a + Math.random() * (b - a); }
         // Jeden cykl litery: wyrastanie, postój, opadanie, przerwa (w sekundach)
+        var JITTER = 0.6;              // największe dodatkowe opóźnienie klocka (s)
+        var SLOW = 1.6;                // najwolniejszy klocek: tyle razy dłużej niż bazowo
+        var cycleId = 0;
         function cycle(start) {
           var c = {
+            id: ++cycleId,
             start: start,
             step: between(0.08, 0.16),
             rise: between(1.4, 2.6),
@@ -356,8 +361,8 @@ export default function Index() {
             rest: between(2, 6),
             lift: between(0.65, 1)
           };
-          c.fallAt = MAX_ORDER * c.step + c.rise + c.hold;
-          c.end = c.fallAt + MAX_ORDER * c.step + c.fall + c.rest;
+          c.fallAt = MAX_ORDER * c.step + JITTER + c.rise * SLOW + c.hold;
+          c.end = c.fallAt + MAX_ORDER * c.step + JITTER + c.fall * SLOW + c.rest;
           return c;
         }
         var cycles = [cycle(0.6), cycle(between(2, 5))];
@@ -470,8 +475,19 @@ export default function Index() {
             var k = blocks[b];
             var grow = 1;
             if (age !== Infinity) {
-              var c = cycles[k.letter], tc = age - c.start, d = k.order * c.step;
-              grow = Math.min(ease((tc - d) / c.rise), 1 - ease((tc - c.fallAt - d) / c.fall)) * c.lift;
+              var c = cycles[k.letter];
+              // Nowe losowe tempo klocka na każdy cykl jego litery
+              if (k.cycle !== c.id) {
+                k.cycle = c.id;
+                k.up = between(0.6, SLOW); k.down = between(0.6, SLOW);
+                k.wait = between(0, JITTER); k.waitDown = between(0, JITTER);
+                k.lift = between(0.8, 1);
+              }
+              var tc = age - c.start, d = k.order * c.step;
+              grow = Math.min(
+                ease((tc - d - k.wait) / (c.rise * k.up)),
+                1 - ease((tc - c.fallAt - d - k.waitDown) / (c.fall * k.down))
+              ) * c.lift * k.lift;
             }
             if (grow <= 0.01) continue;
             var g = wave(k.x + 0.5, k.y + 0.5, t);
