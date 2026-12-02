@@ -384,11 +384,11 @@ export default function Index() {
 
           // Na wąskim ekranie mniejsze oczka, litery obok imienia
           var wide = W >= 760;
-          TW = wide ? 40 : 20; TH = TW / 2;
-          BLOCK = wide ? 8 : 5;
+          TW = wide ? 52 : 26; TH = TW / 2;
+          BLOCK = wide ? 10 : 6.5;
           n = Math.ceil(Math.max(W / TW, H / TH)) + 2;
 
-          var sx = (wide ? 0.77 : 0.66) * W - W * 0.5;
+          var sx = (wide ? 0.73 : 0.62) * W - W * 0.5;
           var sy = (wide ? 0.4 : 0.15) * H - H * 0.3;
           var gx = (sx / (TW / 2) + sy / (TH / 2)) / 2;
           var gy = (sy / (TH / 2) - sx / (TW / 2)) / 2;
