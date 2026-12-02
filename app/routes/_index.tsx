@@ -1,8 +1,11 @@
 import { html } from "remix/html-template";
 import { timingSource } from "./tlo-czas.js";
+import { gridSource } from "./tlo-siatka.js";
+import { langSource } from "./jezyk.js";
 
 // Kod czasu animacji liter, wstawiany do <script> bez escapowania (to nasz własny kod)
-const timingScript = html.raw`${timingSource}`;
+const timingScript = html.raw`${timingSource}\n${gridSource}`;
+const langScript = html.raw`${langSource}`;
 
 // Strona-wizytówka firmy. Nazwa, NIP i REGON muszą zgadzać się z CEIDG,
 // bo na tej podstawie weryfikowany jest numer DUNS.
@@ -21,6 +24,19 @@ export default function Index() {
     <meta property="og:url" content="https://philipczyk.pl/">
     <meta property="og:type" content="website">
     <meta name="theme-color" content="#EEF0FB">
+
+    <!-- Język ustalany przed wyświetleniem strony: zapamiętany wybór, potem preferencje przeglądarki -->
+    <script>
+      ${langScript}
+      (function () {
+        var stored = null;
+        try { stored = localStorage.getItem("jezyk"); } catch (e) {}
+        var preferred = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ""];
+        var lang = chooseLang(stored, preferred);
+        document.documentElement.lang = lang;
+        document.documentElement.classList.toggle("show-en", lang === "en");
+      })();
+    </script>
 
     <!-- Dane firmy dla wyszukiwarek i weryfikacji (zgodne z CEIDG) -->
     <script type="application/ld+json">
@@ -182,6 +198,8 @@ export default function Index() {
       .jezyk.na-siatce button[aria-pressed="true"] { background: transparent; color: var(--papier); }
       .jezyk.na-siatce button[aria-pressed="false"]:hover { color: var(--atrament); border-color: transparent; }
       .jezyk.na-siatce .klawisz { will-change: transform; }
+      /* Trochę większy obszar dotyku niż rysowany klocek */
+      .jezyk.na-siatce button::after { content: ""; position: absolute; inset: -5px; }
 
       /* Nazwisko */
       .nazwisko {
@@ -325,17 +343,18 @@ export default function Index() {
       (function () {
         var root = document.documentElement;
         var buttons = document.querySelectorAll("[data-set-lang]");
-        function setLang(l) {
+        function setLang(l, remember) {
           root.classList.toggle("show-en", l === "en");
           root.lang = l;
           buttons.forEach(function (b) {
             b.setAttribute("aria-pressed", String(b.getAttribute("data-set-lang") === l));
           });
+          if (remember) { try { localStorage.setItem("jezyk", l); } catch (e) {} }
         }
-        var start = (navigator.language || "pl").toLowerCase().indexOf("pl") === 0 ? "pl" : "en";
-        setLang(start);
+        // Język wybrał już skrypt w <head>; tu tylko zaznaczamy właściwy przycisk
+        setLang(root.lang === "en" ? "en" : "pl", false);
         buttons.forEach(function (b) {
-          b.addEventListener("click", function () { setLang(b.getAttribute("data-set-lang")); });
+          b.addEventListener("click", function () { setLang(b.getAttribute("data-set-lang"), true); });
         });
       })();
     </script>
@@ -367,7 +386,7 @@ export default function Index() {
         ];
         var COLS = GLYPHS[0].length, ROWS = GLYPHS.length;
 
-        var TW = 52, TH = 26;          // oczko siatki w rzucie izometrycznym (2:1)
+        var TW = 52, TH = 32;          // oczko siatki w rzucie; nieco bardziej z góry niż 2:1
         var SUB = 3;                   // próbek na oczko, żeby linie gięły się płynnie
         var AMP = 4, BUMP = 12;        // wysokość fali i uniesienia pod kursorem
         var BLOCK = 10;                // wysokość klocka liter
@@ -430,7 +449,7 @@ export default function Index() {
           var wide = W >= 760;
           // Oczko siatki zawsze ma rozmiar klawisza PL/EN; na wąskim ekranie
           // litery układają się z półkwadratów, żeby się zmieściły
-          TW = 52; TH = TW / 2;
+          TW = 52; TH = Math.round(TW * 0.62);
           LS = wide ? 1 : 2;
           BLOCK = wide ? 10 : 6.5;
 
@@ -454,19 +473,19 @@ export default function Index() {
             navTop = nr.top + window.scrollY - pageTop;
             keyCells = 1;
             var kx = navLeft + nr.width / 2 - W * 0.5, ky = navTop + nr.height / 2 - H * 0.3;
-            var vx = Math.round((kx / (TW / 2) + ky / (TH / 2)) / 2);
-            var vy = Math.round((ky / (TH / 2) - kx / (TW / 2)) / 2);
-            keys[0].X = vx - keyCells; keys[0].Y = vy;
-            keys[1].X = vx; keys[1].Y = vy - keyCells;
+            var v = snapKeys(kx, ky, navLeft + nr.width - W * 0.5, TW / 2, TH / 2);
+            keys[0].X = v.x - keyCells; keys[0].Y = v.y;
+            keys[1].X = v.x; keys[1].Y = v.y - keyCells;
           }
           // Malowanie od tyłu do przodu
           blocks.sort(function (a, b) { return (a.x + a.y) - (b.x + b.y) || a.x - b.x; });
           draw(performance.now());
         }
 
-        function wave(X, Y, t) {
+        // flat: bez uniesienia pod kursorem (klawisze nie mogą uciekać spod kursora)
+        function wave(X, Y, t, flat) {
           var h = AMP * Math.sin(X * 0.3 + t) * Math.cos(Y * 0.25 - t * 0.8);
-          if (focus.k > 0.002) {
+          if (!flat && focus.k > 0.002) {
             var dx = X - focus.x, dy = Y - focus.y;
             h += BUMP * focus.k * Math.exp(-(dx * dx + dy * dy) / 8);
           }
@@ -586,7 +605,7 @@ export default function Index() {
             key.h += (target - key.h) * (reduce.matches ? 1 : 0.25);
 
             var KX0 = key.X, KX1 = key.X + keyCells, KY0 = key.Y, KY1 = key.Y + keyCells;
-            var k00 = wave(KX0, KY0, t), k10 = wave(KX1, KY0, t), k11 = wave(KX1, KY1, t), k01 = wave(KX0, KY1, t);
+            var k00 = wave(KX0, KY0, t, true), k10 = wave(KX1, KY0, t, true), k11 = wave(KX1, KY1, t, true), k01 = wave(KX0, KY1, t, true);
             var kh = key.h;
             ctx.lineWidth = 0.75;
             ctx.strokeStyle = on ? "rgb(27, 33, 48)" : "rgba(27, 33, 48, 0.35)";
