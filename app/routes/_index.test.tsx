@@ -63,6 +63,18 @@ describe("Homepage (company business card)", () => {
     });
   });
 
+  test("has a decorative background hidden from assistive technology", async () => {
+    const doc = await renderHomepage();
+    const background = doc.querySelector("canvas.tlo");
+
+    assert({
+      given: "the hero has an animated isometric background",
+      should: "hide it from screen readers",
+      actual: background?.getAttribute("aria-hidden"),
+      expected: "true",
+    });
+  });
+
   test("is in Polish by default", async () => {
     const doc = await renderHomepage();
 

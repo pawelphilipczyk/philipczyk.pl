@@ -102,7 +102,26 @@ export default function Index() {
         border-radius: 2px;
       }
 
+      /* Izometryczne tło w nagłówku: cienka siatka, która powoli faluje */
+      .tlo {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: min(82vh, 760px);
+        z-index: 0;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 1.6s ease;
+        /* Siatka wyłania się po prawej i gaśnie ku krawędziom, lewa strona zostaje czysta */
+        -webkit-mask-image: radial-gradient(ellipse 70% 75% at 78% 32%, rgb(0 0 0 / 1) 0%, rgb(0 0 0 / 0.5) 45%, transparent 100%);
+        mask-image: radial-gradient(ellipse 70% 75% at 78% 32%, rgb(0 0 0 / 1) 0%, rgb(0 0 0 / 0.5) 45%, transparent 100%);
+      }
+      .tlo.gotowe { opacity: 1; }
+
       .strona {
+        position: relative;
+        z-index: 1;
         max-width: 1040px;
         margin: 0 auto;
         padding: clamp(20px, 5vw, 56px) clamp(20px, 6vw, 72px) 40px;
@@ -212,6 +231,7 @@ export default function Index() {
     </style>
     </head>
     <body>
+    <canvas class="tlo" aria-hidden="true"></canvas>
     <div class="strona">
 
       <nav class="jezyk" aria-label="Język / Language">
@@ -290,6 +310,120 @@ export default function Index() {
         buttons.forEach(function (b) {
           b.addEventListener("click", function () { setLang(b.getAttribute("data-set-lang")); });
         });
+      })();
+    </script>
+
+    <script>
+      // Izometryczne tło: rzadka siatka cienkich linii, jak rysunek techniczny.
+      // Płaszczyzna powoli faluje i dryfuje po skosie, kursor (lub palec)
+      // delikatnie ją unosi, a przy przewijaniu tło przesuwa się wolniej niż treść.
+      (function () {
+        var canvas = document.querySelector(".tlo");
+        var ctx = canvas && canvas.getContext && canvas.getContext("2d");
+        if (!ctx) return;
+
+        var TW = 96, TH = 48;          // oczko siatki w rzucie izometrycznym (2:1)
+        var AMP = 10, BUMP = 18;       // wysokość fali i uniesienia pod kursorem
+        var DRIFT = 0.08;              // oczka na sekundę
+        var SPEED = 0.35;              // tempo fali
+
+        var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+        var W = 0, H = 0, n = 0;
+        var pointer = null;
+        var focus = { x: 0, y: 0, k: 0 };
+        var visible = true, raf = 0;
+
+        function resize() {
+          var r = canvas.getBoundingClientRect();
+          var dpr = Math.min(window.devicePixelRatio || 1, 2);
+          W = r.width; H = r.height;
+          canvas.width = Math.round(W * dpr);
+          canvas.height = Math.round(H * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          n = Math.ceil(Math.max(W / TW, H / TH)) + 2;
+          draw(performance.now());
+        }
+
+        function height(X, Y, t) {
+          var h = AMP * Math.sin(X * 0.32 + t) * Math.cos(Y * 0.27 - t * 0.8);
+          if (focus.k > 0.002) {
+            var dx = X - focus.x, dy = Y - focus.y;
+            h += BUMP * focus.k * Math.exp(-(dx * dx + dy * dy) / 4);
+          }
+          return h;
+        }
+
+        function draw(ms) {
+          var t = reduce.matches ? 0 : ms / 1000 * SPEED;
+          var u = reduce.matches ? 0 : ms / 1000 * DRIFT;
+          var base = Math.floor(u), fx = u - base;
+          var cx = W * 0.5;
+          var cy = H * 0.3 + window.scrollY * 0.35;
+          var hw = TW / 2, hh = TH / 2;
+
+          // Kursor -> współrzędne siatki, wygładzone
+          if (pointer) {
+            var mx = (pointer.x - cx) / hw;
+            var my = (pointer.y - canvas.getBoundingClientRect().top - cy) / hh;
+            var tx = (mx + my) / 2 + u, ty = (my - mx) / 2;
+            if (focus.k < 0.002) { focus.x = tx; focus.y = ty; }
+            focus.x += (tx - focus.x) * 0.08;
+            focus.y += (ty - focus.y) * 0.08;
+          }
+          focus.k += ((pointer ? 1 : 0) - focus.k) * 0.04;
+
+          function px(x, y) { return cx + (x - fx - y) * hw; }
+          function py(x, y) { return cy + (x - fx + y) * hh - height(x + base, y, t); }
+
+          ctx.clearRect(0, 0, W, H);
+          ctx.lineWidth = 0.75;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.strokeStyle = "rgba(27, 33, 48, 0.13)";
+          ctx.beginPath();
+          for (var a = -n; a <= n + 1; a++) {
+            // linia wzdłuż osi x (stałe y = a) i wzdłuż osi y (stałe x = a)
+            for (var b = -n; b <= n + 1; b++) {
+              if (b === -n) ctx.moveTo(px(b, a), py(b, a)); else ctx.lineTo(px(b, a), py(b, a));
+            }
+            for (var c = -n; c <= n; c++) {
+              if (c === -n) ctx.moveTo(px(a, c), py(a, c)); else ctx.lineTo(px(a, c), py(a, c));
+            }
+          }
+          ctx.stroke();
+        }
+
+        function frame(ms) {
+          raf = 0;
+          draw(ms);
+          if (visible && !reduce.matches) raf = requestAnimationFrame(frame);
+        }
+        function play() {
+          if (!raf && visible && !reduce.matches) raf = requestAnimationFrame(frame);
+        }
+
+        function track(e) { pointer = { x: e.clientX, y: e.clientY }; play(); }
+        function release(e) { if (e.pointerType !== "mouse") pointer = null; }
+
+        window.addEventListener("pointermove", track, { passive: true });
+        window.addEventListener("pointerdown", track, { passive: true });
+        window.addEventListener("pointerup", release, { passive: true });
+        window.addEventListener("pointercancel", release, { passive: true });
+        document.documentElement.addEventListener("mouseleave", function () { pointer = null; });
+        window.addEventListener("resize", resize);
+        window.addEventListener("scroll", function () { if (reduce.matches) draw(0); }, { passive: true });
+        if (reduce.addEventListener) reduce.addEventListener("change", function () { draw(0); play(); });
+
+        if ("IntersectionObserver" in window) {
+          new IntersectionObserver(function (entries) {
+            visible = entries[0].isIntersecting;
+            play();
+          }).observe(canvas);
+        }
+
+        resize();
+        canvas.classList.add("gotowe");
+        play();
       })();
     </script>
     </body>
