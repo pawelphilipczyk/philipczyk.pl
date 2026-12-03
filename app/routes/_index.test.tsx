@@ -103,4 +103,24 @@ describe("Homepage (company business card)", () => {
       expected: "pl",
     });
   });
+
+  test("follows the system light or dark theme", async () => {
+    const doc = await renderHomepage();
+    const colors = Array.from(doc.querySelectorAll('meta[name="theme-color"]')).map(
+      (m) => m.getAttribute("media") + " " + m.getAttribute("content"),
+    );
+
+    assert({
+      given: "a visitor whose system is set to light or dark appearance",
+      should: "declare both schemes and a matching near-black or near-white browser bar colour",
+      actual: JSON.stringify({
+        scheme: doc.querySelector('meta[name="color-scheme"]')?.getAttribute("content"),
+        colors,
+      }),
+      expected: JSON.stringify({
+        scheme: "light dark",
+        colors: ["(prefers-color-scheme: light) #EEF0FB", "(prefers-color-scheme: dark) #141824"],
+      }),
+    });
+  });
 });

@@ -23,7 +23,9 @@ export default function Index() {
     <meta property="og:description" content="Projektowanie i programowanie aplikacji internetowych i mobilnych.">
     <meta property="og:url" content="https://philipczyk.pl/">
     <meta property="og:type" content="website">
-    <meta name="theme-color" content="#EEF0FB">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#EEF0FB" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#141824" media="(prefers-color-scheme: dark)">
 
     <!-- Język ustalany przed wyświetleniem strony: zapamiętany wybór, potem preferencje przeglądarki -->
     <script>
@@ -83,7 +85,20 @@ export default function Index() {
         --tusz: #3B3B9F;
         --linia: #D3D7EA;
 
+        color-scheme: light dark;
+
         --serif: "Poltawski Nowy", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+      }
+
+      /* Ciemny motyw według ustawień systemu: prawie czarne tło, jasny tekst */
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --papier: #141824;
+          --atrament: #E3E6F3;
+          --szary: #9AA1B6;
+          --tusz: #ADADF2;
+          --linia: #2B3144;
+        }
       }
 
       *, *::before, *::after { box-sizing: border-box; }
@@ -411,6 +426,24 @@ export default function Index() {
         ];
 
         var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+        // Kolory płótna dla jasnego i ciemnego motywu (wg ustawień systemu)
+        var dark = window.matchMedia("(prefers-color-scheme: dark)");
+        var PALETTES = {
+          light: {
+            grid: "rgba(27, 33, 48, 0.10)", edge: "rgba(27, 33, 48, 0.16)",
+            left: "rgb(233, 236, 249)", right: "rgb(228, 231, 247)", top: "rgb(241, 243, 252)",
+            keyEdge: "rgba(27, 33, 48, 0.35)", keyLeft: "rgb(228, 231, 247)", keyRight: "rgb(218, 222, 242)", keyTop: "rgb(244, 245, 253)",
+            onEdge: "rgb(27, 33, 48)", onLeft: "rgb(48, 55, 74)", onRight: "rgb(38, 45, 62)", onTop: "rgb(27, 33, 48)"
+          },
+          dark: {
+            grid: "rgba(227, 230, 243, 0.08)", edge: "rgba(227, 230, 243, 0.15)",
+            left: "rgb(29, 34, 49)", right: "rgb(25, 30, 43)", top: "rgb(36, 42, 59)",
+            keyEdge: "rgba(227, 230, 243, 0.30)", keyLeft: "rgb(31, 36, 52)", keyRight: "rgb(25, 30, 43)", keyTop: "rgb(40, 46, 64)",
+            onEdge: "rgb(227, 230, 243)", onLeft: "rgb(196, 201, 220)", onRight: "rgb(174, 180, 202)", onTop: "rgb(227, 230, 243)"
+          }
+        };
+        var COL = dark.matches ? PALETTES.dark : PALETTES.light;
         var W = 0, H = 0, DPR = 0, pageTop = 0;
         var pointer = null;
         var focus = { x: 0, y: 0, k: 0 };
@@ -522,7 +555,7 @@ export default function Index() {
           var A1 = (-m - cx) / hw, A2 = (W + m - cx) / hw;   // zakres x - y
           var B1 = (-m - cy) / hh, B2 = (H + m - cy) / hh;   // zakres x + y
           ctx.lineWidth = 0.75;
-          ctx.strokeStyle = "rgba(27, 33, 48, 0.10)";
+          ctx.strokeStyle = COL.grid;
           ctx.beginPath();
           function line(a, alongX) {
             // alongX: linia o stałym y = a; inaczej linia o stałym x = a
@@ -550,7 +583,7 @@ export default function Index() {
 
           // Klocki liter: wyrastają po kolei, stoją, opadają; podstawa leży na siatce w każdym rogu
           ctx.lineWidth = 0.75;
-          ctx.strokeStyle = "rgba(27, 33, 48, 0.16)";
+          ctx.strokeStyle = COL.edge;
           for (var b = 0; b < blocks.length; b++) {
             var k = blocks[b];
             var grow = 1;
@@ -570,17 +603,17 @@ export default function Index() {
             ctx.beginPath();
             ctx.moveTo(sx(X0, Y1), sy(X0, Y1, g01 + h)); ctx.lineTo(sx(X1, Y1), sy(X1, Y1, g11 + h));
             ctx.lineTo(sx(X1, Y1), sy(X1, Y1, g11)); ctx.lineTo(sx(X0, Y1), sy(X0, Y1, g01));
-            ctx.closePath(); ctx.fillStyle = "rgb(233, 236, 249)"; ctx.fill(); ctx.stroke();
+            ctx.closePath(); ctx.fillStyle = COL.left; ctx.fill(); ctx.stroke();
             // prawy bok (od strony +x)
             ctx.beginPath();
             ctx.moveTo(sx(X1, Y0), sy(X1, Y0, g10 + h)); ctx.lineTo(sx(X1, Y1), sy(X1, Y1, g11 + h));
             ctx.lineTo(sx(X1, Y1), sy(X1, Y1, g11)); ctx.lineTo(sx(X1, Y0), sy(X1, Y0, g10));
-            ctx.closePath(); ctx.fillStyle = "rgb(228, 231, 247)"; ctx.fill(); ctx.stroke();
+            ctx.closePath(); ctx.fillStyle = COL.right; ctx.fill(); ctx.stroke();
             // wierzch
             ctx.beginPath();
             ctx.moveTo(sx(X0, Y0), sy(X0, Y0, g00 + h)); ctx.lineTo(sx(X1, Y0), sy(X1, Y0, g10 + h));
             ctx.lineTo(sx(X1, Y1), sy(X1, Y1, g11 + h)); ctx.lineTo(sx(X0, Y1), sy(X0, Y1, g01 + h));
-            ctx.closePath(); ctx.fillStyle = "rgb(241, 243, 252)"; ctx.fill(); ctx.stroke();
+            ctx.closePath(); ctx.fillStyle = COL.top; ctx.fill(); ctx.stroke();
           }
           ctx.globalAlpha = 1;
 
@@ -608,19 +641,19 @@ export default function Index() {
             var k00 = wave(KX0, KY0, t, true), k10 = wave(KX1, KY0, t, true), k11 = wave(KX1, KY1, t, true), k01 = wave(KX0, KY1, t, true);
             var kh = key.h;
             ctx.lineWidth = 0.75;
-            ctx.strokeStyle = on ? "rgb(27, 33, 48)" : "rgba(27, 33, 48, 0.35)";
+            ctx.strokeStyle = on ? COL.onEdge : COL.keyEdge;
             ctx.beginPath();
             ctx.moveTo(sx(KX0, KY1), sy(KX0, KY1, k01 + kh)); ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11 + kh));
             ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11)); ctx.lineTo(sx(KX0, KY1), sy(KX0, KY1, k01));
-            ctx.closePath(); ctx.fillStyle = on ? "rgb(48, 55, 74)" : "rgb(228, 231, 247)"; ctx.fill(); ctx.stroke();
+            ctx.closePath(); ctx.fillStyle = on ? COL.onLeft : COL.keyLeft; ctx.fill(); ctx.stroke();
             ctx.beginPath();
             ctx.moveTo(sx(KX1, KY0), sy(KX1, KY0, k10 + kh)); ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11 + kh));
             ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11)); ctx.lineTo(sx(KX1, KY0), sy(KX1, KY0, k10));
-            ctx.closePath(); ctx.fillStyle = on ? "rgb(38, 45, 62)" : "rgb(218, 222, 242)"; ctx.fill(); ctx.stroke();
+            ctx.closePath(); ctx.fillStyle = on ? COL.onRight : COL.keyRight; ctx.fill(); ctx.stroke();
             ctx.beginPath();
             ctx.moveTo(sx(KX0, KY0), sy(KX0, KY0, k00 + kh)); ctx.lineTo(sx(KX1, KY0), sy(KX1, KY0, k10 + kh));
             ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11 + kh)); ctx.lineTo(sx(KX0, KY1), sy(KX0, KY1, k01 + kh));
-            ctx.closePath(); ctx.fillStyle = on ? "rgb(27, 33, 48)" : "rgb(244, 245, 253)"; ctx.fill(); ctx.stroke();
+            ctx.closePath(); ctx.fillStyle = on ? COL.onTop : COL.keyTop; ctx.fill(); ctx.stroke();
 
             // Przycisk leży na wierzchu klocka w pozycji wyjściowej (stały obszar kliknięcia),
             // a napis zjeżdża razem z wciskanym wierzchem
@@ -653,6 +686,10 @@ export default function Index() {
         window.addEventListener("resize", resize);
         window.addEventListener("scroll", function () { if (reduce.matches) draw(0); }, { passive: true });
         if (reduce.addEventListener) reduce.addEventListener("change", function () { draw(0); play(); });
+        if (dark.addEventListener) dark.addEventListener("change", function () {
+          COL = dark.matches ? PALETTES.dark : PALETTES.light;
+          if (reduce.matches) draw(0); else play();
+        });
 
         if ("IntersectionObserver" in window) {
           new IntersectionObserver(function (entries) {
