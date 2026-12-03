@@ -1,6 +1,6 @@
 import { describe, test } from "vitest";
 import { assert } from "../../test-utils/assert.js";
-import { gridSource, snapKeys } from "./tlo-siatka.js";
+import { MONOGRAM, gridSource, monogramBlocks, snapKeys } from "./tlo-siatka.js";
 
 // Ten sam rzut co na stronie: oczko 52 px, patrzymy odrobinę z góry
 const TW = 52;
@@ -60,6 +60,53 @@ describe("PL/EN keys on the grid", () => {
       should: "work without imports",
       actual: JSON.stringify(run()),
       expected: JSON.stringify({ x: 0, y: 0 }),
+    });
+  });
+});
+
+describe("P P monogram on the grid", () => {
+  test("every letter block is exactly one grid square", () => {
+    const blocks = [...monogramBlocks(MONOGRAM.wide), ...monogramBlocks(MONOGRAM.narrow)];
+
+    assert({
+      given: "the monogram for wide and narrow screens",
+      should: "put each block on whole grid cells, the same size as a grid square and a language key",
+      actual: blocks.every((b) => Number.isInteger(b.col) && Number.isInteger(b.row)),
+      expected: true,
+    });
+  });
+
+  test("the phone monogram fits a phone screen at full grid size", () => {
+    const m = MONOGRAM.narrow;
+    const cols = m.rows[0].length, rows = m.rows.length;
+
+    assert({
+      given: "a 375 px wide phone and 52 px grid squares",
+      should: "keep the whole P P narrower than the screen",
+      actual: (cols + rows) * hw < 375,
+      expected: true,
+    });
+  });
+
+  test("blocks are split into two letters, each built from its own left edge", () => {
+    const blocks = monogramBlocks(MONOGRAM.narrow);
+
+    assert({
+      given: "the phone monogram",
+      should: "give both letters blocks, and start each letter at order 0",
+      actual: JSON.stringify([0, 1].map((l) => Math.min(...blocks.filter((b) => b.letter === l).map((b) => b.order)))),
+      expected: JSON.stringify([0, 0]),
+    });
+  });
+
+  test("the browser copy of the monogram code runs on its own", () => {
+    const run = new Function(gridSource + "\nreturn monogramBlocks(MONOGRAM.wide).length;");
+
+    assert({
+      given: "the monogram code inlined into the page script",
+      should: "work without imports",
+      actual: run(),
+      expected: monogramBlocks(MONOGRAM.wide).length,
     });
   });
 });
