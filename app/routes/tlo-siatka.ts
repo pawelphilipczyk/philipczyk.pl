@@ -28,4 +28,49 @@ export function snapKeys(tx: number, ty: number, maxRight: number, hw: number, h
   return best || { x: gx, y: gy };
 }
 
-export const gridSource = String(snapKeys);
+
+// Monogram P P z pełnych oczek siatki. Kolumny biegną wzdłuż osi x, wiersze wzdłuż osi y;
+// split: pierwsza kolumna drugiej litery.
+export type Monogram = { rows: string[]; split: number };
+export type MonogramBlock = { col: number; row: number; letter: number; order: number };
+
+export const MONOGRAM: { wide: Monogram; narrow: Monogram } = {
+  wide: {
+    rows: [
+      "####...####.",
+      "#...#..#...#",
+      "#...#..#...#",
+      "####...####.",
+      "#......#....",
+      "#......#....",
+      "#......#....",
+    ],
+    split: 7,
+  },
+  // Na telefonie mniejsze litery z tych samych pełnych oczek
+  narrow: {
+    rows: [
+      "###.###",
+      "#.#.#.#",
+      "###.###",
+      "#...#..",
+      "#...#..",
+    ],
+    split: 4,
+  },
+};
+
+/** Klocki monogramu: pozycja w oczkach, litera (0 lub 1) i kolejność budowania od lewej krawędzi litery. */
+export function monogramBlocks(m: Monogram): MonogramBlock[] {
+  var out: MonogramBlock[] = [];
+  for (var r = 0; r < m.rows.length; r++) {
+    for (var c = 0; c < m.rows[r].length; c++) {
+      if (m.rows[r].charAt(c) !== "#") continue;
+      var letter = c < m.split ? 0 : 1;
+      out.push({ col: c, row: r, letter: letter, order: (c - letter * m.split) + r * 0.35 });
+    }
+  }
+  return out;
+}
+
+export const gridSource = [String(snapKeys), String(monogramBlocks), "var MONOGRAM = " + JSON.stringify(MONOGRAM) + ";"].join("\n");

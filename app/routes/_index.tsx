@@ -389,35 +389,17 @@ export default function Index() {
 
         ${timingScript}
 
-        // Litery P P na siatce: kolumny biegną wzdłuż osi x, wiersze wzdłuż osi y
-        var GLYPHS = [
-          "####...####.",
-          "#...#..#...#",
-          "#...#..#...#",
-          "####...####.",
-          "#......#....",
-          "#......#....",
-          "#......#...."
-        ];
-        var COLS = GLYPHS[0].length, ROWS = GLYPHS.length;
 
         var TW = 52, TH = 32;          // oczko siatki w rzucie; nieco bardziej z góry niż 2:1
         var SUB = 3;                   // próbek na oczko, żeby linie gięły się płynnie
         var AMP = 4, BUMP = 12;        // wysokość fali i uniesienia pod kursorem
         var BLOCK = 10;                // wysokość klocka liter
-        var LS = 1;                    // klocki liter na oczko siatki w każdym kierunku (2 = półkwadraty)
         var SPEED = 0.35;              // tempo fali
 
-        // Klocki tworzone raz; przy zmianie rozmiaru zmienia się tylko ich położenie,
-        // więc wylosowane tempo bieżącego cyklu zostaje
-        var blocks = [];
-        GLYPHS.forEach(function (row, rI) {
-          row.split("").forEach(function (ch, cI) {
-            if (ch !== "#") return;
-            var letter = cI < 6 ? 0 : 1;
-            blocks.push({ col: cI, row: rI, x: 0, y: 0, letter: letter, order: (cI - letter * 7) + rI * 0.35, cycle: 0 });
-          });
-        });
+        // Litery P P (zob. tlo-siatka.ts): każdy klocek to dokładnie jedno oczko siatki.
+        // Klocki powstają na nowo tylko przy zmianie zestawu (szeroki/wąski ekran),
+        // więc przy zwykłej zmianie rozmiaru wylosowane tempo cyklu zostaje.
+        var mono = null, blocks = [];
 
         var cycleId = 0;
         var cycles = [
@@ -480,18 +462,23 @@ export default function Index() {
 
           // Na wąskim ekranie mniejsze oczka, litery obok imienia
           var wide = W >= 760;
-          // Oczko siatki zawsze ma rozmiar klawisza PL/EN; na wąskim ekranie
-          // litery układają się z półkwadratów, żeby się zmieściły
+          // Oczko siatki, klocek litery i klawisz PL/EN mają ten sam rozmiar;
+          // na wąskim ekranie litery są po prostu mniejsze (mniej oczek)
           TW = 52; TH = Math.round(TW * 0.62);
-          LS = wide ? 1 : 2;
-          BLOCK = wide ? 10 : 6.5;
+          BLOCK = wide ? 10 : 8;
+          var m = wide ? MONOGRAM.wide : MONOGRAM.narrow;
+          if (m !== mono) {
+            mono = m;
+            blocks = monogramBlocks(m).map(function (b) { b.x = 0; b.y = 0; b.cycle = 0; return b; });
+          }
+          var COLS = m.rows[0].length, ROWS = m.rows.length;
 
           var sx = (wide ? 0.73 : 0.62) * W - W * 0.5;
           var sy = (wide ? 0.4 : 0.15) * H - H * 0.3;
           var gx = (sx / (TW / 2) + sy / (TH / 2)) / 2;
           var gy = (sy / (TH / 2) - sx / (TW / 2)) / 2;
-          var ax = Math.round(gx - COLS / LS / 2), ay = Math.round(gy - ROWS / LS / 2);
-          blocks.forEach(function (b) { b.x = ax + b.col / LS; b.y = ay + b.row / LS; });
+          var ax = Math.round(gx - COLS / 2), ay = Math.round(gy - ROWS / 2);
+          blocks.forEach(function (b) { b.x = ax + b.col; b.y = ay + b.row; });
 
           // Klawisze: wspólny wierzchołek PL i EN w punkcie siatki najbliżej środka przełącznika
           if (keys.length === 2) {
@@ -509,18 +496,26 @@ export default function Index() {
             var v = snapKeys(kx, ky, navLeft + nr.width - W * 0.5, TW / 2, TH / 2);
             keys[0].X = v.x - keyCells; keys[0].Y = v.y;
             keys[1].X = v.x; keys[1].Y = v.y - keyCells;
+            keyX = v.x; keyY = v.y; hasKeys = true;
           }
           // Malowanie od tyłu do przodu
           blocks.sort(function (a, b) { return (a.x + a.y) - (b.x + b.y) || a.x - b.x; });
           draw(performance.now());
         }
 
-        // flat: bez uniesienia pod kursorem (klawisze nie mogą uciekać spod kursora)
-        function wave(X, Y, t, flat) {
+        // Jedna powierzchnia dla siatki, liter i klawiszy, więc wszystko leży na tych samych
+        // punktach. Uniesienie pod kursorem wygasa przy klawiszach, żeby nie uciekały spod kursora.
+        var keyX = 0, keyY = 0, hasKeys = false;
+        function wave(X, Y, t) {
           var h = AMP * Math.sin(X * 0.3 + t) * Math.cos(Y * 0.25 - t * 0.8);
-          if (!flat && focus.k > 0.002) {
+          if (focus.k > 0.002) {
             var dx = X - focus.x, dy = Y - focus.y;
-            h += BUMP * focus.k * Math.exp(-(dx * dx + dy * dy) / 8);
+            var bump = BUMP * focus.k * Math.exp(-(dx * dx + dy * dy) / 8);
+            if (hasKeys) {
+              var kd = Math.sqrt((X - keyX) * (X - keyX) + (Y - keyY) * (Y - keyY));
+              bump *= Math.max(0, Math.min(1, (kd - 1.5) / 2));
+            }
+            h += bump;
           }
           return h;
         }
@@ -545,6 +540,32 @@ export default function Index() {
 
           function sx(x, y) { return cx + (x - y) * hw; }
           function sy(x, y, z) { return cy + (x + y) * hh - z; }
+
+          // Krawędź klocka próbkowana tak gęsto jak linie siatki (SUB na oczko),
+          // żeby podstawa szła dokładnie po wygiętej linii siatki
+          function edge(x0, y0, x1, y1, z, t, first) {
+            for (var i = 0; i <= SUB; i++) {
+              var x = x0 + (x1 - x0) * i / SUB, y = y0 + (y1 - y0) * i / SUB;
+              var px = sx(x, y), py = sy(x, y, wave(x, y, t) + z);
+              if (first && i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+          }
+          // Bok klocka: górna krawędź na wysokości z, dolna leży na siatce
+          function side(x0, y0, x1, y1, z, t, fill) {
+            ctx.beginPath();
+            edge(x0, y0, x1, y1, z, t, true);
+            edge(x1, y1, x0, y0, 0, t, false);
+            ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
+          }
+          // Wierzch klocka nad oczkiem (x0, y0)
+          function lid(x0, y0, z, t, fill) {
+            ctx.beginPath();
+            edge(x0, y0, x0 + 1, y0, z, t, true);
+            edge(x0 + 1, y0, x0 + 1, y0 + 1, z, t, false);
+            edge(x0 + 1, y0 + 1, x0, y0 + 1, z, t, false);
+            edge(x0, y0 + 1, x0, y0, z, t, false);
+            ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
+          }
 
           ctx.clearRect(0, 0, W, H);
           ctx.lineCap = "round";
@@ -594,26 +615,13 @@ export default function Index() {
             }
             if (grow <= 0.01) continue;
 
-            var X0 = k.x, X1 = k.x + 1 / LS, Y0 = k.y, Y1 = k.y + 1 / LS;
-            var g00 = wave(X0, Y0, t), g10 = wave(X1, Y0, t), g11 = wave(X1, Y1, t), g01 = wave(X0, Y1, t);
+            var X0 = k.x, X1 = k.x + 1, Y0 = k.y, Y1 = k.y + 1;
             var h = grow * (BLOCK + 1.5 * Math.sin(t * 2 + k.x * 0.6 + k.y * 0.4));
 
             ctx.globalAlpha = Math.min(1, grow * 1.4);
-            // lewy bok (od strony +y)
-            ctx.beginPath();
-            ctx.moveTo(sx(X0, Y1), sy(X0, Y1, g01 + h)); ctx.lineTo(sx(X1, Y1), sy(X1, Y1, g11 + h));
-            ctx.lineTo(sx(X1, Y1), sy(X1, Y1, g11)); ctx.lineTo(sx(X0, Y1), sy(X0, Y1, g01));
-            ctx.closePath(); ctx.fillStyle = COL.left; ctx.fill(); ctx.stroke();
-            // prawy bok (od strony +x)
-            ctx.beginPath();
-            ctx.moveTo(sx(X1, Y0), sy(X1, Y0, g10 + h)); ctx.lineTo(sx(X1, Y1), sy(X1, Y1, g11 + h));
-            ctx.lineTo(sx(X1, Y1), sy(X1, Y1, g11)); ctx.lineTo(sx(X1, Y0), sy(X1, Y0, g10));
-            ctx.closePath(); ctx.fillStyle = COL.right; ctx.fill(); ctx.stroke();
-            // wierzch
-            ctx.beginPath();
-            ctx.moveTo(sx(X0, Y0), sy(X0, Y0, g00 + h)); ctx.lineTo(sx(X1, Y0), sy(X1, Y0, g10 + h));
-            ctx.lineTo(sx(X1, Y1), sy(X1, Y1, g11 + h)); ctx.lineTo(sx(X0, Y1), sy(X0, Y1, g01 + h));
-            ctx.closePath(); ctx.fillStyle = COL.top; ctx.fill(); ctx.stroke();
+            side(X0, Y1, X1, Y1, h, t, COL.left);    // lewy bok (od strony +y)
+            side(X1, Y0, X1, Y1, h, t, COL.right);   // prawy bok (od strony +x)
+            lid(X0, Y0, h, t, COL.top);              // wierzch
           }
           ctx.globalAlpha = 1;
 
@@ -638,22 +646,13 @@ export default function Index() {
             key.h += (target - key.h) * (reduce.matches ? 1 : 0.25);
 
             var KX0 = key.X, KX1 = key.X + keyCells, KY0 = key.Y, KY1 = key.Y + keyCells;
-            var k00 = wave(KX0, KY0, t, true), k10 = wave(KX1, KY0, t, true), k11 = wave(KX1, KY1, t, true), k01 = wave(KX0, KY1, t, true);
+            var k00 = wave(KX0, KY0, t), k10 = wave(KX1, KY0, t), k01 = wave(KX0, KY1, t);
             var kh = key.h;
             ctx.lineWidth = 0.75;
             ctx.strokeStyle = on ? COL.onEdge : COL.keyEdge;
-            ctx.beginPath();
-            ctx.moveTo(sx(KX0, KY1), sy(KX0, KY1, k01 + kh)); ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11 + kh));
-            ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11)); ctx.lineTo(sx(KX0, KY1), sy(KX0, KY1, k01));
-            ctx.closePath(); ctx.fillStyle = on ? COL.onLeft : COL.keyLeft; ctx.fill(); ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(sx(KX1, KY0), sy(KX1, KY0, k10 + kh)); ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11 + kh));
-            ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11)); ctx.lineTo(sx(KX1, KY0), sy(KX1, KY0, k10));
-            ctx.closePath(); ctx.fillStyle = on ? COL.onRight : COL.keyRight; ctx.fill(); ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(sx(KX0, KY0), sy(KX0, KY0, k00 + kh)); ctx.lineTo(sx(KX1, KY0), sy(KX1, KY0, k10 + kh));
-            ctx.lineTo(sx(KX1, KY1), sy(KX1, KY1, k11 + kh)); ctx.lineTo(sx(KX0, KY1), sy(KX0, KY1, k01 + kh));
-            ctx.closePath(); ctx.fillStyle = on ? COL.onTop : COL.keyTop; ctx.fill(); ctx.stroke();
+            side(KX0, KY1, KX1, KY1, kh, t, on ? COL.onLeft : COL.keyLeft);
+            side(KX1, KY0, KX1, KY1, kh, t, on ? COL.onRight : COL.keyRight);
+            lid(KX0, KY0, kh, t, on ? COL.onTop : COL.keyTop);
 
             // Przycisk leży na wierzchu klocka w pozycji wyjściowej (stały obszar kliknięcia),
             // a napis zjeżdża razem z wciskanym wierzchem
