@@ -47,16 +47,17 @@ export const MONOGRAM: { wide: Monogram; narrow: Monogram } = {
     ],
     split: 7,
   },
-  // Na telefonie mniejsze litery z tych samych pełnych oczek
+  // Na telefonie litery 4 × 6 oczek, cały monogram mniej więcej na szerokość ekranu
   narrow: {
     rows: [
-      "###.###",
-      "#.#.#.#",
-      "###.###",
-      "#...#..",
-      "#...#..",
+      "####.####",
+      "#..#.#..#",
+      "#..#.#..#",
+      "####.####",
+      "#....#...",
+      "#....#...",
     ],
-    split: 4,
+    split: 5,
   },
 };
 
