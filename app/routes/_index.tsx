@@ -473,8 +473,8 @@ export default function Index() {
           }
           var COLS = m.rows[0].length, ROWS = m.rows.length;
 
-          var sx = (wide ? 0.73 : 0.62) * W - W * 0.5;
-          var sy = (wide ? 0.4 : 0.15) * H - H * 0.3;
+          var sx = (wide ? 0.73 : 0.5) * W - W * 0.5;
+          var sy = (wide ? 0.4 : 0.42) * H - H * 0.3;
           var gx = (sx / (TW / 2) + sy / (TH / 2)) / 2;
           var gy = (sy / (TH / 2) - sx / (TW / 2)) / 2;
           var ax = Math.round(gx - COLS / 2), ay = Math.round(gy - ROWS / 2);
@@ -628,8 +628,9 @@ export default function Index() {
           // Siatka i litery wygasają ku krawędziom, lewa strona zostaje czysta
           ctx.save();
           ctx.globalCompositeOperation = "destination-in";
-          ctx.translate(W * 0.78, H * 0.32);
-          ctx.scale(W * 0.7, H * 0.75);
+          // na wąskim ekranie środek bliżej liter, żeby nie gasły przy lewej krawędzi
+          if (W >= 760) { ctx.translate(W * 0.78, H * 0.32); ctx.scale(W * 0.7, H * 0.75); }
+          else { ctx.translate(W * 0.55, H * 0.38); ctx.scale(W * 0.95, H * 0.6); }
           var fade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
           fade.addColorStop(0, "rgba(0, 0, 0, 1)");
           fade.addColorStop(0.45, "rgba(0, 0, 0, 0.5)");

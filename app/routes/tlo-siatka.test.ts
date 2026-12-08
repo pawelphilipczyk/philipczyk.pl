@@ -81,9 +81,20 @@ describe("P P monogram on the grid", () => {
     const cols = m.rows[0].length, rows = m.rows.length;
 
     assert({
-      given: "a 375 px wide phone and 52 px grid squares",
-      should: "keep the whole P P narrower than the screen",
-      actual: (cols + rows) * hw < 375,
+      given: "a 393 px wide phone and 52 px grid squares",
+      should: "keep the whole P P about as wide as the screen",
+      actual: (cols + rows) * hw <= 393,
+      expected: true,
+    });
+  });
+
+  test("the phone letters are big enough to read as P at full grid size", () => {
+    const m = MONOGRAM.narrow;
+
+    assert({
+      given: "the phone monogram",
+      should: "use letters at least 4 squares wide and 6 tall",
+      actual: m.split - 1 >= 4 && m.rows.length >= 6,
       expected: true,
     });
   });
